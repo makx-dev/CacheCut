@@ -1,17 +1,25 @@
-import { Queue, Worker, Job } from 'bullmq';
+import { Queue, Worker, Job, ConnectionOptions } from 'bullmq';
 import { redis } from '../db/redis';
 import { pool } from '../db/pool';
+import { getErrorMessage } from '../utils/error';
 
 export interface PersistClicksPayload {
   code: string;
   delta: number;
 }
 
+export interface PersistClicksResult {
+  code: string;
+  delta: number;
+  syncedAt: string;
+}
+
 const QUEUE_NAME = 'cachecut-clicks';
+const bullmqConnection: ConnectionOptions = redis;
 
 // 1. BullMQ Queue for reliable, retry-backed click persistence
-export const clickSyncQueue = new Queue<PersistClicksPayload, any, string>(QUEUE_NAME, {
-  connection: redis as any,
+export const clickSyncQueue = new Queue<PersistClicksPayload, PersistClicksResult | undefined, string>(QUEUE_NAME, {
+  connection: bullmqConnection,
 });
 
 // 2. Click Recording: Single, persistent write-behind buffer in Redis
@@ -21,8 +29,8 @@ export async function recordClick(code: string): Promise<void> {
     pipeline.incr(`clicks:${code}`);
     pipeline.sadd('dirty:clicks', code);
     await pipeline.exec();
-  } catch (err: any) {
-    console.error(`[CacheCut] Failed to record click in Redis buffer for ${code}:`, err.message);
+  } catch (err: unknown) {
+    console.error(`[CacheCut] Failed to record click in Redis buffer for ${code}:`, getErrorMessage(err));
   }
 }
 
@@ -38,7 +46,7 @@ export async function getBufferedClicks(code: string): Promise<number> {
 
 // 4. BullMQ Worker: Commits accumulated delta into PostgreSQL
 // If PostgreSQL fails or is sleeping, BullMQ retries with exponential backoff (at-least-once persistence)
-export const clickSyncWorker = new Worker<PersistClicksPayload, any, string>(
+export const clickSyncWorker = new Worker<PersistClicksPayload, PersistClicksResult | undefined, string>(
   QUEUE_NAME,
   async (job: Job<PersistClicksPayload>) => {
     const { code, delta } = job.data;
@@ -52,7 +60,7 @@ export const clickSyncWorker = new Worker<PersistClicksPayload, any, string>(
     return { code, delta, syncedAt: new Date().toISOString() };
   },
   {
-    connection: redis as any,
+    connection: bullmqConnection,
     concurrency: 2,
   }
 );
@@ -96,8 +104,8 @@ export async function flushClicksToQueue(): Promise<number> {
         totalEnqueued += delta;
       }
     }
-  } catch (err: any) {
-    console.error('[CacheCut] Error flushing dirty clicks to queue:', err.message);
+  } catch (err: unknown) {
+    console.error('[CacheCut] Error flushing dirty clicks to queue:', getErrorMessage(err));
   } finally {
     isDispatching = false;
   }
@@ -118,7 +126,7 @@ export function startClickSyncScheduler(intervalMs = 10000): void {
   schedulerInterval.unref();
 }
 
-// 7. Telemetry & queue metrics for demo/observability
+// 7. Queue telemetry & job counts
 export async function getClickQueueMetrics() {
   try {
     const counts = await clickSyncQueue.getJobCounts('waiting', 'active', 'completed', 'failed');

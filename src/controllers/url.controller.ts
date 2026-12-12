@@ -6,6 +6,7 @@ import {
   getSeededDemoUrls,
 } from '../services/url.service';
 import { getClickQueueMetrics } from '../services/clickSyncQueue';
+import { getErrorMessage } from '../utils/error';
 
 /**
  * POST /shorten
@@ -22,8 +23,8 @@ export const shortenUrl = async (req: Request, res: Response) => {
   try {
     const record = await createShortUrl(og_url);
     return res.status(201).json(record);
-  } catch (err: any) {
-    console.error('[CacheCut] Failed to create short URL:', err.message);
+  } catch (err: unknown) {
+    console.error('[CacheCut] Failed to create short URL:', getErrorMessage(err));
     return res.status(500).json({ error: 'Failed to create short URL' });
   }
 };
@@ -55,8 +56,8 @@ export const redirectUrl = async (req: Request, res: Response) => {
     }
 
     return res.redirect(302, result.ogUrl);
-  } catch (err: any) {
-    console.error('[CacheCut] Redirect error:', err.message);
+  } catch (err: unknown) {
+    console.error('[CacheCut] Redirect error:', getErrorMessage(err));
     return res.status(500).json({ error: 'Internal redirect error' });
   }
 };
@@ -91,8 +92,8 @@ export const demoHitUrl = async (req: Request, res: Response) => {
     }
 
     return res.json(result);
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    return res.status(500).json({ error: getErrorMessage(err) });
   }
 };
 
@@ -112,7 +113,7 @@ export const demoStats = async (_req: Request, res: Response) => {
       seededDemoLinks: getSeededDemoUrls(),
       timestamp: new Date().toISOString(),
     });
-  } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    return res.status(500).json({ error: getErrorMessage(err) });
   }
 };

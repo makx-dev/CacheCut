@@ -2,6 +2,7 @@ import { pool } from '../db/pool';
 import { redis } from '../db/redis';
 import { LruCache } from '../utils/lruCache';
 import { generateCode } from '../utils/generateCode';
+import { getErrorMessage } from '../utils/error';
 import { recordClick, getBufferedClicks } from './clickSyncQueue';
 
 export interface ResolveResult {
@@ -62,7 +63,7 @@ export function validateLongUrl(urlStr: string): { valid: boolean; error?: strin
 }
 
 /**
- * Flushes specific cache tiers for demonstration / tier-switching showcase.
+ * Evicts a short code from the requested cache tiers (L1 memory and/or L2 Redis).
  */
 export async function flushCacheTier(code: string, tier: 'L1' | 'L2' | 'all'): Promise<void> {
   if (tier === 'L1' || tier === 'all') {
@@ -72,7 +73,9 @@ export async function flushCacheTier(code: string, tier: 'L1' | 'L2' | 'all'): P
     urlL1Cache.delete(code);
     try {
       await redis.del(`url:${code}`);
-    } catch {}
+    } catch (err: unknown) {
+      console.warn(`[CacheCut] Failed to evict Redis cache for ${code}:`, getErrorMessage(err));
+    }
   }
 }
 
@@ -182,8 +185,8 @@ export async function resolveUrl(
           expiresAt: parsed.expiresAt,
         };
       }
-    } catch (err: any) {
-      console.warn(`[CacheCut] Redis cache read failed for ${code}:`, err.message);
+    } catch (err: unknown) {
+      console.warn(`[CacheCut] Redis cache read failed for ${code}:`, getErrorMessage(err));
     }
   }
 
@@ -210,7 +213,9 @@ export async function resolveUrl(
     urlL1Cache.set(code, urlData);
     redis
       .set(`url:${code}`, JSON.stringify(urlData), 'EX', REDIS_CACHE_TTL)
-      .catch(() => {});
+      .catch((err: unknown) => {
+        console.warn(`[CacheCut] Redis cache backfill failed for ${code}:`, getErrorMessage(err));
+      });
 
     result = {
       ogUrl: row.og_url,
@@ -222,7 +227,9 @@ export async function resolveUrl(
   }
 
   if (!result.expired) {
-    recordClick(code).catch(() => {});
+    recordClick(code).catch((err: unknown) => {
+      console.error(`[CacheCut] Unexpected click recording failure for ${code}:`, getErrorMessage(err));
+    });
   }
 
   // Fetch telemetry counts

@@ -12,6 +12,7 @@ import {
   getClickQueueMetrics,
 } from './services/clickSyncQueue';
 import { renderLandingPage } from './views/landingPage';
+import { getErrorMessage } from './utils/error';
 
 const app = express();
 
@@ -39,10 +40,10 @@ app.get('/health', async (_req: Request, res: Response) => {
       clickQueue: queueMetrics,
       timestamp: new Date().toISOString(),
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return res.status(503).json({
       status: 'unhealthy',
-      error: err.message,
+      error: getErrorMessage(err),
       timestamp: new Date().toISOString(),
     });
   }
@@ -90,8 +91,8 @@ async function bootstrap() {
 
     process.on('SIGTERM', () => handleShutdown('SIGTERM'));
     process.on('SIGINT', () => handleShutdown('SIGINT'));
-  } catch (err: any) {
-    console.error('[CacheCut] Startup bootstrap failed:', err.message);
+  } catch (err: unknown) {
+    console.error('[CacheCut] Startup bootstrap failed:', getErrorMessage(err));
     process.exit(1);
   }
 }

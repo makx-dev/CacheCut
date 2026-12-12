@@ -80,8 +80,12 @@ export const syncClicksToDatabase = async (): Promise<void> => {
           } catch (dbErr) {
             console.error(`Failed to sync clicks for ${code} to DB, restoring counts in Redis:`, dbErr);
             // Restore counts in Redis and mark dirty so no clicks are lost if the database update fails
-            redis.incrby(`clicks:${code}`, clicks).catch(() => {});
-            redis.sadd('dirty:clicks', code).catch(() => {});
+            redis.incrby(`clicks:${code}`, clicks).catch((redisErr: unknown) => {
+              console.error(`[CacheCut] Failed to restore ${clicks} clicks in Redis for ${code}:`, redisErr);
+            });
+            redis.sadd('dirty:clicks', code).catch((redisErr: unknown) => {
+              console.error(`[CacheCut] Failed to re-mark ${code} as dirty in Redis:`, redisErr);
+            });
           }
         }
       }

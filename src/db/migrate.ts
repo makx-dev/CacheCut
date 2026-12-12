@@ -1,4 +1,5 @@
 import { pool } from './pool';
+import { getErrorMessage } from '../utils/error';
 
 export async function initDb(retries = 2): Promise<void> {
   for (let attempt = 1; attempt <= retries; attempt++) {
@@ -37,8 +38,8 @@ export async function initDb(retries = 2): Promise<void> {
 
       console.log('[CacheCut] Database schema and seeded demo links verified successfully.');
       return;
-    } catch (err: any) {
-      console.warn(`[CacheCut] DB init attempt ${attempt} failed: ${err.message}`);
+    } catch (err: unknown) {
+      console.warn(`[CacheCut] DB init attempt ${attempt} failed: ${getErrorMessage(err)}`);
       if (attempt === retries) {
         console.error('[CacheCut] CRITICAL: Database schema initialization failed after retries.');
         throw err;
