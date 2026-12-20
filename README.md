@@ -67,32 +67,41 @@ TypeScript, Node.js, Express 5, PostgreSQL 17, Redis 7 (`ioredis`), BullMQ 5, Do
 
 ### Setup
 
+#### Option 1: One-Command Full Stack (Docker Compose)
+
 ```bash
-git clone https://github.com/makx-dev/url-shortener.git
-cd url-shortener
+git clone https://github.com/makx-dev/CacheCut.git
+cd CacheCut
+cp .env.example .env
+
+# Build and start Node app + PostgreSQL 17 + Redis 7 (with noeviction for BullMQ)
+docker compose up --build -d
+
+# Check container health
+docker compose ps
+```
+
+The `app` container waits until `postgres` and `redis` pass their healthchecks, runs idempotent schema migrations automatically on startup, and overrides `DATABASE_URL` / `REDIS_URL` to use the internal Compose service names (`postgres`, `redis`).
+
+- Interactive UI: `http://localhost:3000`
+- Health endpoint: `http://localhost:3000/health`
+- Stop stack: `docker compose down`
+
+#### Option 2: Local Node.js Development
+
+```bash
 npm install
+cp .env.example .env
 
-# Start local Postgres and Redis
-docker compose up -d
-```
+# Start only PostgreSQL and Redis in Docker
+docker compose up -d postgres redis
 
-Create a `.env` file:
-
-```env
-PORT=3000
-DATABASE_URL=postgres://user:password@localhost:5432/url_shortener
-REDIS_HOST=localhost
-REDIS_PORT=6379
-# In production (e.g. Render / Neon / Redis Cloud):
-# REDIS_URL=rediss://default:password@your-redis-host:6379
-```
-
-### Run
-
-```bash
+# Run the API locally (uses localhost URLs from .env)
 npm run dev      # tsx watch, development
-npm start        # builds with tsc, then runs node dist/index.js
+npm run build && npm start   # compile with tsc, then run node dist/index.js
 ```
+
+`.env.example` includes `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `DATABASE_URL`, and `REDIS_URL`. For cloud deployments (Render / Neon / Redis Cloud), set `DATABASE_URL` and `REDIS_URL` to your managed endpoints.
 
 ---
 
